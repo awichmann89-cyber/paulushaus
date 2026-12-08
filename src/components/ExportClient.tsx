@@ -1,12 +1,11 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Modal } from './Modal';
 import { toast } from './Toast';
 import { IcoDown } from './Icons';
 import { MON, niceStamp, plural } from '@/lib/dates';
-import { recordExport } from '@/lib/actions/exports';
 
 interface Row {
   roomId: number; name: string; color: string; groupName: string;
@@ -16,9 +15,7 @@ interface Row {
 
 export function ExportClient({ month, rows }: { month: string; rows: Row[] }) {
   const router = useRouter();
-  const [busy, start] = useTransition();
   const [preview, setPreview] = useState<number[] | null>(null);
-  const [err, setErr] = useState('');
 
   const stale = useMemo(() => new Set(rows.filter((r) => !r.changes || r.changes.length).map((r) => r.roomId)), [rows]);
   const [checked, setChecked] = useState<Set<number>>(stale);
@@ -37,24 +34,13 @@ export function ExportClient({ month, rows }: { month: string; rows: Row[] }) {
   const pdfUrl = (ids: number[], inline = false) =>
     `/print/pdf?month=${month}&rooms=${ids.join(',')}${inline ? '&inline=1' : ''}`;
 
-  /** PDF vom Server holen und mit dem Dateinamen aus dem Header speichern – erst danach gilt
-   *  die Liste als exportiert */
-  const doExport = (ids: number[]) =>
-    start(async () => {
-      setErr('');
-      try {
-        const res = await fetch(pdfUrl(ids), { cache: 'no-store' });
-        if (!res.ok) throw new Error((await res.text()) || 'PDF konnte nicht erstellt werden.');
-        const blob = await res.blob();
-        saveFile(blob, fileName(res.headers.get('Content-Disposition')) ?? `Belegungsplan ${monthName}.pdf`);
-        await recordExport(ids, month);
-        setPreview(null);
-        router.refresh();
-        toast(`${plural(ids.length, 'Liste', 'Listen')} als PDF gespeichert – Stand ${niceStamp(new Date())}`);
-      } catch (e) {
-        setErr(e instanceof Error ? e.message : 'Export fehlgeschlagen.');
-      }
-    });
+  /** Der Download läuft über einen echten Link auf /print/pdf: So speichert der Browser die Datei
+   *  selbst – auch auf dem Handy im Downloads-Ordner. Den Export vermerkt der Server beim Ausliefern. */
+  const onDownload = (ids: number[]) => {
+    setPreview(null);
+    toast(`${plural(ids.length, 'Liste', 'Listen')} als PDF heruntergeladen – Stand ${niceStamp(new Date())}`);
+    setTimeout(() => router.refresh(), 2500);
+  };
 
   return (
     <>
@@ -67,7 +53,7 @@ export function ExportClient({ month, rows }: { month: string; rows: Row[] }) {
             <input className="input" type="month" value={month} style={{ width: 170 }}
               onChange={(e) => router.push(`/export?m=${e.target.value}`)} />
           </div>
-          <button className="btn btn-primary" disabled={busy || !checked.size}
+          <button className="btn btn-primary" disabled={!checked.size}
             onClick={() => setPreview([...checked])}>
             <IcoDown s={15} /> Ausgewählte als PDF
           </button>
@@ -79,7 +65,6 @@ export function ExportClient({ month, rows }: { month: string; rows: Row[] }) {
           <span style={{ fontWeight: 600 }}>{monthName}</span>
           <span>Ausgewählt sind standardmäßig alle Räume, deren Liste seit dem letzten Export nicht mehr aktuell ist.</span>
         </div>
-        {err && <div className="err" style={{ marginBottom: 12 }}>{err}</div>}
 
         {groups.map((g) => (
           <div key={g.name}>
@@ -131,11 +116,10 @@ export function ExportClient({ month, rows }: { month: string; rows: Row[] }) {
           width={800}
           onClose={() => setPreview(null)}
           footer={<>
-            {err && <span className="err" style={{ margin: '0 auto 0 0' }}>{err}</span>}
             <button className="btn btn-ghost" onClick={() => setPreview(null)}>Abbrechen</button>
-            <button className="btn btn-primary" disabled={busy} onClick={() => doExport(preview)}>
-              <IcoDown s={15} /> {busy ? 'Wird vorbereitet …' : 'PDF herunterladen'}
-            </button>
+            <a className="btn btn-primary" href={pdfUrl(preview)} download onClick={() => onDownload(preview)}>
+              <IcoDown s={15} /> PDF herunterladen
+            </a>
           </>}>
           <iframe src={pdfUrl(preview, true)} title="PDF-Vorschau"
             style={{ width: '100%', height: '62vh', border: 'none', borderRadius: 12, background: 'rgba(120,120,128,.09)' }} />
@@ -145,21 +129,3 @@ export function ExportClient({ month, rows }: { month: string; rows: Row[] }) {
   );
 }
 
-/** Dateiname aus „attachment; filename="…"; filename*=UTF-8''…“ – die UTF-8-Form hat Vorrang */
-function fileName(header: string | null): string | null {
-  if (!header) return null;
-  const utf = /filename\*=UTF-8''([^;]+)/i.exec(header);
-  if (utf) { try { return decodeURIComponent(utf[1]); } catch { /* weiter mit der ASCII-Form */ } }
-  return /filename="([^"]+)"/i.exec(header)?.[1] ?? null;
-}
-
-function saveFile(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
