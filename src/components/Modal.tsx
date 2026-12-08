@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { IcoX } from './Icons';
 
 export function Modal({ title, subtitle, onClose, children, footer, width, head }: {
@@ -18,8 +18,19 @@ export function Modal({ title, subtitle, onClose, children, footer, width, head 
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  /* Schließen nur, wenn Drücken und Loslassen beide auf dem Hintergrund
+     landen. Ein Tipp, der das Fenster gerade erst geöffnet hat, schickt auf
+     Touch-Geräten noch Maus-Ereignisse hinterher – die dürfen es nicht
+     gleich wieder zumachen. Ebenso wenig ein Markieren, das im Feld beginnt. */
+  const downOnScrim = useRef(false);
+
   return (
-    <div className="scrim on" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="scrim on"
+      onPointerDown={(e) => { downOnScrim.current = e.target === e.currentTarget; }}
+      onClick={(e) => {
+        if (downOnScrim.current && e.target === e.currentTarget) onClose();
+        downOnScrim.current = false;
+      }}>
       <div className="modal" style={width ? { width } : undefined}>
         <div className="modal-head">
           <div style={{ flex: 1 }}>

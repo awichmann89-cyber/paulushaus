@@ -32,7 +32,7 @@ export function WeekGrid({ days, ...p }: ViewProps & { days: 1 | 7 }) {
   const cols = `var(--gutter) repeat(${days},minmax(var(--daycol-min,0px),1fr))`;
   const scrollRef = useRef<HTMLDivElement>(null);
   const swipeRef = useRef<HTMLDivElement>(null);
-  const [drag, setDrag] = useState<{ date: string; top: number; a: number; b: number; moved: boolean } | null>(null);
+  const [drag, setDrag] = useState<{ id: number; date: string; top: number; a: number; b: number; moved: boolean } | null>(null);
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = (8 - HOUR_START) * ROW - 8;
@@ -43,28 +43,56 @@ export function WeekGrid({ days, ...p }: ViewProps & { days: 1 | 7 }) {
     return Math.max(HOUR_START * 60, Math.min(HOUR_END * 60, m));
   }, []);
 
+  /** Zeitraum anlegen – zu kurze Spannen werden zu einer Stunde, nie über das Rasterende hinaus */
+  const onCreate = p.onCreate;
+  const create = useCallback((date: string, a: number, b: number) => {
+    let s = Math.min(a, b), t = Math.max(a, b);
+    if (t - s < SNAP) t = s + 60;
+    if (t > HOUR_END * 60) { t = HOUR_END * 60; s = Math.min(s, t - SNAP); }
+    onCreate?.({ date, start: hhmm(s), end: hhmm(t) });
+  }, [onCreate]);
+
+  /* Aufziehen mit der Maus. Läuft über Pointer-Events auf dem Dokument und
+     hängt nur an der Pointer-ID – so bleibt kein halbes Ziehen hängen, das
+     später einen Tipp auf einen Termin als neues Ziehen werten würde. */
+  const dragging = !!drag;
+  const dragRef = useRef(drag);
+  dragRef.current = drag;
   useEffect(() => {
-    if (!drag) return;
-    const move = (e: MouseEvent) => {
-      const nb = snap(e.clientY - drag.top);
-      setDrag((d) => (d && d.b !== nb ? { ...d, b: nb, moved: true } : d));
+    if (!dragging) return;
+    const move = (e: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d || e.pointerId !== d.id) return;
+      const nb = snap(e.clientY - d.top);
+      if (nb !== d.b) setDrag({ ...d, b: nb, moved: true });
     };
-    const up = () => {
+    const up = (e: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d || e.pointerId !== d.id) return;
       setDrag(null);
-      let s = Math.min(drag.a, drag.b), t = Math.max(drag.a, drag.b);
-      if (t - s < SNAP) t = s + 60;
-      if (t > HOUR_END * 60) { t = HOUR_END * 60; s = Math.min(s, t - SNAP); }
-      p.onCreate?.({ date: drag.date, start: hhmm(s), end: hhmm(t) });
+      create(d.date, d.a, d.b);
     };
-    document.addEventListener('mousemove', move);
-    document.addEventListener('mouseup', up);
+    const cancel = () => setDrag(null);
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', cancel);
+    window.addEventListener('blur', cancel);
     document.body.classList.add('dragging');
     return () => {
-      document.removeEventListener('mousemove', move);
-      document.removeEventListener('mouseup', up);
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      document.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('blur', cancel);
       document.body.classList.remove('dragging');
     };
-  }, [drag, snap, p]);
+  }, [dragging, snap, create]);
+
+  /* Finger und Stift ziehen nicht auf – dort scrollt das Raster. Ein Tipp
+     legt eine Stunde an. Ausgelöst wird erst beim click, dem letzten Ereignis
+     eines Tipps: Öffnet das Formular früher, landet das nachgereichte
+     Maus-Ereignis des Tipps im neuen Formular bzw. auf dem Hintergrund und
+     schließt es sofort wieder. */
+  const lastPointer = useRef<string>('mouse');
 
   const now = useNow();
   const nowMin = now ? now.getHours() * 60 + now.getMinutes() : -1;
@@ -99,6 +127,10 @@ export function WeekGrid({ days, ...p }: ViewProps & { days: 1 | 7 }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [curKey]);
 
+  /** Zeitpunkt der letzten Wischgeste – ein direkt folgender click ist kein Tipp */
+  const swipedAt = useRef(0);
+  const swiped = () => Date.now() - swipedAt.current < 350;
+
   const onTouchStart = (e: React.TouchEvent) => {
     if (!p.onSwipe) return;
     const t = e.touches[0];
@@ -125,6 +157,7 @@ export function WeekGrid({ days, ...p }: ViewProps & { days: 1 | 7 }) {
     const s = touchRef.current;
     touchRef.current = null;
     if (!s || !s.dragging || !p.onSwipe) { setSwipeAnim(true); setTx(0); return; }
+    swipedAt.current = Date.now();
     const t = e.changedTouches[0];
     const dx = t.clientX - s.x, dt = Date.now() - s.t;
     const w = swipeRef.current?.clientWidth || 320;
@@ -186,13 +219,22 @@ export function WeekGrid({ days, ...p }: ViewProps & { days: 1 | 7 }) {
               <div
                 key={dISO}
                 className={`daycol${isWeekend(d) ? ' we' : ''}`}
-                onMouseDown={(ev) => {
-                  if (p.pub || ev.button !== 0) return;
+                onPointerDown={(ev) => {
+                  lastPointer.current = ev.pointerType;
+                  if (p.pub || ev.pointerType !== 'mouse' || ev.button !== 0) return;
                   if ((ev.target as HTMLElement).closest('.ev')) return;
                   ev.preventDefault();
                   const rect = (ev.currentTarget as HTMLElement).getBoundingClientRect();
                   const a = snap(ev.clientY - rect.top);
-                  setDrag({ date: dISO, top: rect.top, a, b: a, moved: false });
+                  setDrag({ id: ev.pointerId, date: dISO, top: rect.top, a, b: a, moved: false });
+                }}
+                onClick={(ev) => {
+                  if (p.pub || lastPointer.current === 'mouse' || swiped()) return;
+                  if ((ev.target as HTMLElement).closest('.ev')) return;
+                  const rect = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+                  const h = Math.floor((ev.clientY - rect.top) / ROW);
+                  const a = Math.max(HOUR_START, Math.min(HOUR_END - 1, HOUR_START + h)) * 60;
+                  create(dISO, a, a + 60);
                 }}
               >
                 {placed.map(({ item, col, total }) => {
@@ -211,7 +253,7 @@ export function WeekGrid({ days, ...p }: ViewProps & { days: 1 | 7 }) {
                         top, height: h,
                         left: `calc(${col * w}% + 3px)`, width: `calc(${w}% - 6px)`,
                       }}
-                      onClick={(ev) => { ev.stopPropagation(); if (!p.pub) p.onOpen?.(e.id); }}
+                      onClick={(ev) => { ev.stopPropagation(); if (!p.pub && !swiped()) p.onOpen?.(e.id); }}
                     >
                       {g.l && <span className="cont up">▲</span>}
                       {g.r && <span className="cont dn">▼</span>}
@@ -263,7 +305,9 @@ export function MonthGrid(p: ViewProps) {
 
   return (
     <div className="month">
-      <div className="month-dw">{DWL.map((d) => <div key={d}>{d}</div>)}</div>
+      <div className="month-dw">
+        {DWL.map((d, i) => <div key={d}><span className="dwl">{d}</span><span className="dws">{DW[i]}</span></div>)}
+      </div>
       <div className="month-grid">
         {Array.from({ length: 6 }, (_, w) => {
           const wStart = addDays(start, w * 7), wEnd = addDays(wStart, 6);
@@ -353,8 +397,10 @@ export function MonthGrid(p: ViewProps) {
 export function RoomTimeline(p: ViewProps) {
   const dISO = iso(p.cursor);
   const hrs = HOUR_END - HOUR_START;
-  const colW = 76;
-  const cols = `210px repeat(${hrs},${colW}px)`;
+  /* Spaltenbreiten kommen aus dem CSS (--tl-room, --colW), damit sie auf dem
+     Handy schmaler ausfallen können; Positionen rechnen in Stunden × --colW */
+  const cols = `var(--tl-room) repeat(${hrs},var(--colW))`;
+  const at = (m: number) => `calc(${(m - HOUR_START * 60) / 60} * var(--colW))`;
   const now = useNow();
   const nowMin = now ? now.getHours() * 60 + now.getMinutes() : -1;
 
@@ -389,17 +435,16 @@ export function RoomTimeline(p: ViewProps) {
                     <small>{r.capacity} Plätze · {load > 0 ? `${load.toFixed(1)} h belegt` : 'frei'}</small>
                   </span>
                 </div>
-                <div className="tl-lane" style={{ gridColumn: '2 / -1', ['--colW' as string]: `${colW}px` }}>
+                <div className="tl-lane" style={{ gridColumn: '2 / -1' }}>
                   {placed.map(({ item, col, total }) => {
                     const { e, g } = item;
-                    const left = (g.s - HOUR_START * 60) / 60 * colW;
-                    const w = (g.e - g.s) / 60 * colW - 4;
                     const laneH = 100 / total, top = col * laneH;
                     return (
                       <div key={e.id}
                         className={`tl-ev${e.status === 'PENDING' ? ' pending' : ''}${g.l ? ' cl' : ''}${g.r ? ' cr' : ''}`}
                         style={{
-                          ...evStyle(r.color), left: left + 2, width: w,
+                          ...evStyle(r.color), left: `calc(${at(g.s)} + 2px)`,
+                          width: `calc(${(g.e - g.s) / 60} * var(--colW) - 4px)`,
                           top: `calc(${top}% + 5px)`, bottom: `calc(${100 - top - laneH}% + 5px)`,
                         }}
                         onClick={() => { if (!p.pub) p.onOpen?.(e.id); }}>
@@ -416,7 +461,7 @@ export function RoomTimeline(p: ViewProps) {
                   {sameDay(p.cursor, p.today) && nowMin >= 0 && (
                     <div style={{
                       position: 'absolute', top: 0, bottom: 0, zIndex: 6,
-                      left: (nowMin - HOUR_START * 60) / 60 * colW, width: 1.5, background: 'var(--red)',
+                      left: at(nowMin), width: 1.5, background: 'var(--red)',
                     }} />
                   )}
                 </div>

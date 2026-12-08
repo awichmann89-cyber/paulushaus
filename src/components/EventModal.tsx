@@ -18,6 +18,11 @@ const dm = (s: string) => {
   return `${DW[dowIdx(d)]} ${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}`;
 };
 
+/** Maus/Trackpad – auf Touch-Geräten würde ein Autofokus sofort die Tastatur
+    aufklappen und das halbe Formular verdecken */
+const finePointer = () =>
+  typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
 export interface Draft {
   id?: number;
   roomId?: number;
@@ -160,7 +165,7 @@ export function EventModal({ draft, rooms, contacts, carriers, admin, onClose }:
     >
       <div className="field">
         <label>Titel</label>
-        <input className="input" value={f.title} autoFocus placeholder="z. B. Chorprobe"
+        <input className="input" value={f.title} autoFocus={finePointer()} placeholder="z. B. Chorprobe"
           onChange={(e) => setF({ ...f, title: e.target.value })} />
       </div>
 

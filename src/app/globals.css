@@ -276,8 +276,9 @@ body.dragging .ev{pointer-events:none}
 .nowline::before{content:"";position:absolute;left:-4px;top:-3.5px;width:8.5px;height:8.5px;border-radius:50%;background:var(--red)}
 
 /* month */
-.month{flex:1;display:grid;grid-template-rows:auto 1fr;min-height:0}
-.month-dw{display:grid;grid-template-columns:repeat(7,1fr);border-bottom:1px solid var(--hairline)}
+.month{flex:1;display:grid;grid-template-rows:auto 1fr;grid-template-columns:minmax(0,1fr);min-height:0}
+.month-dw{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-bottom:1px solid var(--hairline)}
+.month-dw .dws{display:none}
 .month-dw div{padding:7px 10px;font-size:11px;font-weight:600;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em;text-align:right}
 .month-grid{display:grid;grid-auto-rows:1fr;min-height:0;overflow:auto}
 .mcell{border-right:1px solid var(--hairline);border-bottom:1px solid var(--hairline);padding:5px 6px;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:2px}
@@ -302,7 +303,7 @@ body.dragging .ev{pointer-events:none}
 .more:hover{color:var(--accent)}
 
 /* room timeline */
-.tl{flex:1;display:flex;flex-direction:column;min-height:0;overflow:auto}
+.tl{flex:1;display:flex;flex-direction:column;min-height:0;overflow:auto;--tl-room:210px;--colW:76px}
 .tl-head{display:grid;position:sticky;top:0;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);z-index:5;border-bottom:1px solid var(--hairline)}
 .tl-head .corner{border-right:1px solid var(--hairline);display:flex;align-items:center;padding:0 14px;font-size:11px;font-weight:600;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em}
 .tl-head .h{font-size:11px;color:var(--text-3);padding:9px 0 9px 6px;border-right:1px solid var(--hairline);font-variant-numeric:tabular-nums}
@@ -463,7 +464,7 @@ tbody tr:hover{background:rgba(0,122,255,.03)}
 
 
 /* ---------- Mehrtägige Termine ---------- */
-.mrow{display:grid;grid-template-columns:repeat(7,1fr);position:relative;min-height:0}
+.mrow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));position:relative;min-height:0}
 .mbars{position:absolute;left:0;right:0;top:27px;pointer-events:none}
 .mbar{
   position:absolute;height:17px;border-radius:5px;padding:0 7px;display:flex;align-items:center;
@@ -541,7 +542,7 @@ tbody tr:hover{background:rgba(0,122,255,.03)}
 .ok-msg{background:rgba(52,199,89,.12);color:#1d8a3c;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-top:12px;text-align:left}
 .link{color:var(--accent);text-decoration:none}
 .link:hover{text-decoration:underline}
-.center-page{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg-sub)}
+.center-page{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg-sub)}
 .invite-box{width:100%;word-break:break-all;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;
   background:rgba(120,120,128,.1);border-radius:9px;padding:9px 11px;margin-top:8px}
 .empty-state{padding:50px;text-align:center;color:var(--text-3)}
@@ -599,6 +600,9 @@ a{color:inherit;text-decoration:none}
 
   /* Monat */
   .month-dw div{padding:5px 4px;font-size:10px}
+  .month-dw .dwl{display:none}
+  .month-dw .dws{display:inline}
+  .mbar{font-size:10px;padding:0 4px}
   .mcell{padding:3px 4px}
   .mcell .num{width:19px;height:19px;line-height:19px;font-size:11px}
   .chip{font-size:10px;padding:1px 4px}
@@ -606,30 +610,60 @@ a{color:inherit;text-decoration:none}
   .legend span:last-child{display:none}
 
   /* Modale werden randnahe Blätter statt fixer Boxen */
+  /* dvh: auf iOS ist vh die Höhe ohne eingeblendete Browserleisten – der
+     Speichern-Knopf unten im Blatt lag dann hinter der Safari-Leiste */
   .scrim{padding:0;align-items:flex-end}
   .modal{
     width:100% !important;max-width:100%;border-radius:var(--r-xl) var(--r-xl) 0 0;
-    max-height:92vh;animation:none;
+    max-height:92vh;max-height:92dvh;animation:none;overscroll-behavior:contain;
   }
   .grid2{grid-template-columns:1fr}
+  .grid2 .field{min-width:0}
+  /* Knöpfe im Fuß umbrechen statt seitlich aus dem Blatt zu laufen */
+  .modal-foot{flex-wrap:wrap}
+  .modal-foot .btn{flex:1 1 auto}
+  .modal-head h3{font-size:17px;overflow-wrap:anywhere}
+  .seg-mini{flex-wrap:wrap}
+  .seg-mini button{min-width:max-content}
+
+  /* Raum-Timeline: schmalere Raumspalte und Stunden, waagerecht scrollt nur das Raster */
+  .tl{--tl-room:118px;--colW:58px}
+  .tl-room{padding:8px 8px;gap:6px;min-width:0}
+  .tl-room>span:last-child{min-width:0}
+  .tl-room b{font-size:12px;overflow-wrap:anywhere}
+  .tl-room small{font-size:10.5px}
+  .tl-head .corner{padding:0 8px}
+  .tl-ev{padding:4px 6px;font-size:11px}
 
   /* Seitenkopf, Tabellen, Listen */
   .ph{padding:16px 16px 12px;flex-wrap:wrap}
+  .ph>div:first-child{flex:1 1 100%;min-width:0}
+  .ph>div[style]{margin-left:0 !important;flex-wrap:wrap}
   .ph h2{font-size:19px}
   .ph .btn{margin-left:0}
   .pb{padding:14px 14px 32px}
   .stats{grid-template-columns:repeat(2,1fr)}
   .card{overflow-x:auto}
+  td .input{min-height:38px}
   table{min-width:560px}
   .req{flex-wrap:wrap}
   .req .acts{flex-direction:row;width:100%}
   .req .acts .btn{flex:1}
   .exp-row{flex-wrap:wrap}
+  .exp-main{flex-basis:calc(100% - 60px)}
+  .exp-row .input{max-width:100%}
+  .req .meta{gap:4px 10px}
   .rooms-grid{grid-template-columns:1fr}
+  .grp-title{flex-wrap:wrap}
 
   /* Öffentliche Ansicht */
   .pub-top{flex-wrap:wrap;gap:8px 10px;padding:10px 14px}
-  .pub-nav{margin-left:0;order:3;width:100%;justify-content:space-between}
+  .pub-nav{margin-left:0;order:3;width:100%;justify-content:flex-start;gap:2px}
+  .pub-nav .tb-title{
+    flex:1 1 auto;order:0;min-width:0;margin-left:6px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .pub-nav .today-btn{margin-right:4px}
   .pub-actions{margin-left:0;width:100%;flex-wrap:wrap;order:2;gap:8px}
   .pub-actions .segmented{order:1}
   .pub-actions .btn span,.pub-actions .btn{font-size:12px;padding:6px 10px}
@@ -648,4 +682,33 @@ a{color:inherit;text-decoration:none}
   .modal-body{padding:12px 18px 4px}
   .modal-foot{padding:14px 18px 18px}
   .pub-actions .btn:not(:last-child) span{display:none}
+}
+
+/* ---------- Touch-Bedienung ---------- */
+@media (max-width: 860px), (pointer: coarse){
+  /* iOS zoomt beim Antippen in Felder unter 16px hinein – danach saß das
+     Formular verschoben und der Speichern-Knopf außerhalb des Bildschirms */
+  .input,select.input,textarea.input{font-size:16px !important}
+}
+
+@media (pointer: coarse){
+  html{-webkit-text-size-adjust:100%}
+  body{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+  /* Tap-Ziele auf mindestens ~40px bringen */
+  .icon-btn{width:40px;height:40px}
+  .today-btn{min-height:36px}
+  .segmented button{min-height:34px}
+  .seg-mini button{min-height:38px}
+  .btn{min-height:40px}
+  .row-actions .btn,.req .acts .btn,.exp-row .btn{min-height:38px}
+  .nav-item{padding:11px 10px}
+  .room-row,.grp-head{padding-top:9px;padding-bottom:9px}
+  .mini-grid button{min-height:32px}
+  .chip{min-height:20px}
+  .exp-check input{width:22px;height:22px}
+  .contact-cell a{padding:6px 0}
+  .more{padding:4px 6px}
+  /* hover bleibt auf Touch-Geräten nach dem Tippen „kleben“ */
+  .ev:hover,.tl-ev:hover{filter:none;box-shadow:none}
+  .ev:active,.tl-ev:active,.chip:active,.mbar:active{filter:brightness(.92)}
 }
