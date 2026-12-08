@@ -30,7 +30,9 @@ gekennzeichnet als „belegt“. Titel, Veranstalter und Notizen verlassen den S
 Aushang-Modus für einen Bildschirm im Foyer: `/oeffentlich?kiosk=1`.
 Einzelne Räume lassen sich in der Raumverwaltung von der öffentlichen Ansicht ausnehmen.
 
-**Export & Druck** – Monatslisten je Raum, einzeln oder mehrere zusammen als PDF (eine A4-Seite pro Raum).
+**Export** – Monatslisten je Raum als echtes PDF zum Herunterladen, einzeln oder mehrere zusammen
+(je Raum eigene A4-Seiten mit Raumkopf und Seitenzahl), Dateiname z. B. `Belegungsplan Mai 2026 – Saal.pdf`.
+Das PDF entsteht auf dem Server; die Vorschau im Export-Dialog zeigt genau diese Datei.
 Pro Raum wird angezeigt, ob sich der Plan seit dem letzten Export geändert hat.
 
 **Excel-Jahresplan** – `/plan`, nur Admins. Ein Jahr als Excel-Liste herunterladen, im gleichen

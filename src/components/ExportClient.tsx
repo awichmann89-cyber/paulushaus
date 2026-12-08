@@ -34,27 +34,23 @@ export function ExportClient({ month, rows }: { month: string; rows: Row[] }) {
   }, [rows]);
 
   const monthName = `${MON[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`;
-  const printUrl = (ids: number[], auto = false) =>
-    `/print?month=${month}&rooms=${ids.join(',')}${auto ? '&auto=1' : ''}`;
+  const pdfUrl = (ids: number[], inline = false) =>
+    `/print/pdf?month=${month}&rooms=${ids.join(',')}${inline ? '&inline=1' : ''}`;
 
-  /** PDF landet als Download im Downloads-Ordner, Drucken öffnet die Druckansicht */
-  const doExport = (ids: number[], how: 'pdf' | 'print') =>
+  /** PDF vom Server holen und mit dem Dateinamen aus dem Header speichern – erst danach gilt
+   *  die Liste als exportiert */
+  const doExport = (ids: number[]) =>
     start(async () => {
+      setErr('');
       try {
+        const res = await fetch(pdfUrl(ids), { cache: 'no-store' });
+        if (!res.ok) throw new Error((await res.text()) || 'PDF konnte nicht erstellt werden.');
+        const blob = await res.blob();
+        saveFile(blob, fileName(res.headers.get('Content-Disposition')) ?? `Belegungsplan ${monthName}.pdf`);
         await recordExport(ids, month);
         setPreview(null);
         router.refresh();
-        if (how === 'pdf') {
-          const a = document.createElement('a');
-          a.href = `/print/pdf?month=${month}&rooms=${ids.join(',')}`;
-          a.download = '';
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-        } else {
-          window.open(printUrl(ids, true), '_blank', 'noopener');
-        }
-        toast(`${plural(ids.length, 'Liste', 'Listen')} exportiert – Stand ${niceStamp(new Date())}`);
+        toast(`${plural(ids.length, 'Liste', 'Listen')} als PDF gespeichert – Stand ${niceStamp(new Date())}`);
       } catch (e) {
         setErr(e instanceof Error ? e.message : 'Export fehlgeschlagen.');
       }
@@ -131,20 +127,39 @@ export function ExportClient({ month, rows }: { month: string; rows: Row[] }) {
       {preview && (
         <Modal
           title={`Belegungsliste ${monthName}`}
-          subtitle={`${plural(preview.length, 'Raum-Liste', 'Raum-Listen')} · so sieht das PDF bzw. der Ausdruck aus`}
+          subtitle={`${plural(preview.length, 'Raum-Liste', 'Raum-Listen')} · Vorschau des PDFs`}
           width={800}
           onClose={() => setPreview(null)}
           footer={<>
+            {err && <span className="err" style={{ margin: '0 auto 0 0' }}>{err}</span>}
             <button className="btn btn-ghost" onClick={() => setPreview(null)}>Abbrechen</button>
-            <button className="btn btn-ghost" disabled={busy} onClick={() => doExport(preview, 'print')}>Drucken</button>
-            <button className="btn btn-primary" disabled={busy} onClick={() => doExport(preview, 'pdf')}>
+            <button className="btn btn-primary" disabled={busy} onClick={() => doExport(preview)}>
               <IcoDown s={15} /> {busy ? 'Wird vorbereitet …' : 'PDF herunterladen'}
             </button>
           </>}>
-          <iframe src={printUrl(preview)} title="Vorschau"
-            style={{ width: '100%', height: '52vh', border: 'none', borderRadius: 12, background: 'rgba(120,120,128,.09)' }} />
+          <iframe src={pdfUrl(preview, true)} title="PDF-Vorschau"
+            style={{ width: '100%', height: '62vh', border: 'none', borderRadius: 12, background: 'rgba(120,120,128,.09)' }} />
         </Modal>
       )}
     </>
   );
+}
+
+/** Dateiname aus „attachment; filename="…"; filename*=UTF-8''…“ – die UTF-8-Form hat Vorrang */
+function fileName(header: string | null): string | null {
+  if (!header) return null;
+  const utf = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  if (utf) { try { return decodeURIComponent(utf[1]); } catch { /* weiter mit der ASCII-Form */ } }
+  return /filename="([^"]+)"/i.exec(header)?.[1] ?? null;
+}
+
+function saveFile(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

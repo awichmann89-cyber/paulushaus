@@ -5,7 +5,11 @@ import { getPrintSheets, monthName, printParams } from '@/lib/print';
 
 export const dynamic = 'force-dynamic';
 
-/** Monatslisten als PDF-Download: /print/pdf?month=2026-05&rooms=1,2 */
+/**
+ * Monatslisten als PDF: /print/pdf?month=2026-05&rooms=1,2
+ * Standard ist der Download; mit &inline=1 zeigt der Browser das PDF an (Vorschau im Export-Dialog).
+ * Der Dateiname steht in beiden Fällen im Content-Disposition-Header.
+ */
 export async function GET(req: Request) {
   const session = await auth();
   if (session?.user.role !== 'ADMIN') return new Response('Nur für Administratoren.', { status: 403 });
@@ -19,11 +23,12 @@ export async function GET(req: Request) {
   const pdf = await buildMonthPdf(sheets, berlinStamp(new Date()), title);
   const name = `${title} – ${sheets.length === 1 ? sheets[0].name : `${sheets.length} Räume`}.pdf`.replace(/[\\/:*?"<>|]/g, '-');
   const ascii = name.normalize('NFKD').replace(/[^\x20-\x7e]/g, '').replace(/"/g, '');
+  const disposition = sp.get('inline') === '1' ? 'inline' : 'attachment';
 
   return new Response(pdf as BodyInit, {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+      'Content-Disposition': `${disposition}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
       'Cache-Control': 'no-store',
     },
   });
